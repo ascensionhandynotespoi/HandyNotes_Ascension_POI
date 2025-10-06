@@ -102,7 +102,8 @@ function APOIHandler:OnEnter(mapFile, coord)
     if self:GetParent() == WorldMapButton then
         tooltip = WorldMapTooltip
         tooltip:SetOwner(self, "ANCHOR_NONE")
-        tooltip:SetPoint("BOTTOMRIGHT", WorldMapButton)
+        tooltip:ClearAllPoints()
+        tooltip:SetPoint("BOTTOMRIGHT", WorldMapFrame, "BOTTOMRIGHT", -10, 10)
     else
         tooltip = GameTooltip
         tooltip:SetOwner(self, self:GetCenter() > UIParent:GetCenter() and "ANCHOR_LEFT" or "ANCHOR_RIGHT")
