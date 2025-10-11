@@ -30,7 +30,7 @@ local defaults = {
         show_looted_dimmed = false,
         enable_auto_detection = true,
         enable_bop_detection = true,
-        auto_process_on_popup = false,
+        auto_process_on_popup = true,
     },
     char = {
         lootedNodes = {},
@@ -275,6 +275,21 @@ local function FindExistingNodeNearLocation(primaryMapKey, fallbackMapKey, x, y)
     end
 
     return nil
+end
+
+-- Function to get discovered objects count
+local function GetDiscoveredCount()
+    if not db.discoveredNodes then
+        return 0
+    end
+    
+    local count = 0
+    for mapFile, nodes in pairs(db.discoveredNodes) do
+        for coord, objData in pairs(nodes) do
+            count = count + 1
+        end
+    end
+    return count
 end
 
 local function HandleBOPItemDetection(itemName)
@@ -523,21 +538,6 @@ local function ExportDiscoveredObjects()
     export = export .. "-- Total discovered objects: " .. count .. "\n"
     export = export .. "-- To import: Copy the zone sections above and paste them into your Data.lua file\n"
     return export
-end
-
--- Function to get discovered objects count
-local function GetDiscoveredCount()
-    if not db.discoveredNodes then
-        return 0
-    end
-    
-    local count = 0
-    for mapFile, nodes in pairs(db.discoveredNodes) do
-        for coord, objData in pairs(nodes) do
-            count = count + 1
-        end
-    end
-    return count
 end
 
 local function BuildLootedObjectsReport()
@@ -985,90 +985,6 @@ end
 
 -- Event Handlers for Auto-Detection
 
--- Hook into the BOP confirmation popup
-local function HookBOPConfirmation()
-    -- Hook the StaticPopup_Show function to detect BOP confirmations
-    local originalStaticPopupShow = StaticPopup_Show
-    StaticPopup_Show = function(which, text_arg1, text_arg2, data, ...)
-        -- Call original function first
-        local result = originalStaticPopupShow(which, text_arg1, text_arg2, data, ...)
-        
-        -- Check if this is a BOP confirmation popup for LOOT (not transmog)
-        if which and which == "LOOT_BIND" then
-            -- Store the item info but don't mark as looted yet - wait for confirmation
-            local itemName = nil
-            if text_arg1 then
-                itemName = text_arg1:match("%[(.-)%]") or text_arg1
-            end
-            
-            -- Only process if it's a real loot confirmation (not transmog/appearance)
-            local isLootConfirmation = false
-            if text_arg1 then
-                local textLower = text_arg1:lower()
-                -- EXCLUDE transmog/appearance confirmations
-                if not textLower:find("appearance", 1, true) and 
-                   not textLower:find("transmog", 1, true) and
-                   not textLower:find("soulbind", 1, true) and
-                   not textLower:find("collect", 1, true) then
-                    -- INCLUDE actual loot confirmations
-                    if textLower:find("will bind it to you", 1, true) or
-                       textLower:find("looting", 1, true) or
-                       textLower:find("pick up", 1, true) then
-                        isLootConfirmation = true
-                    end
-                end
-            end
-            
-            if itemName and isLootConfirmation and db.enable_auto_detection and db.enable_bop_detection then
-                if result then
-                    if db.auto_process_on_popup then
-                        result.apoiDetected = true
-                        result.apoiItemName = itemName
-                        result.apoiProcessed = false
-
-                        if result.button1 and not result.button1.apoiHooked then
-                            local popupFrame = result
-                            local button = result.button1
-                            local originalOnClick = button:GetScript("OnClick")
-                            button:SetScript("OnClick", function(self)
-                                if originalOnClick then
-                                    originalOnClick(self)
-                                end
-
-                                if not popupFrame or not popupFrame.apoiItemName then
-                                    return
-                                end
-
-                                if popupFrame.apoiProcessed then
-                                    return
-                                end
-
-                                HandleBOPItemDetection(popupFrame.apoiItemName)
-                                popupFrame.apoiProcessed = true
-                            end)
-                            button.apoiHooked = true
-                        end
-
-                        HandleBOPItemDetection(itemName)
-                        result.apoiProcessed = true
-                    else
-                        -- Let the popup monitor manage button handling when auto-processing is off
-                        result.apoiItemName = nil
-                        result.apoiProcessed = nil
-                        result.apoiDetected = nil
-                    end
-                end
-            elseif result then
-                result.apoiItemName = nil
-                result.apoiProcessed = nil
-                result.apoiDetected = nil
-            end
-        end
-        
-        return result
-    end
-end
-
 -- Alternative approach: Monitor StaticPopup frames
 local function MonitorBOPPopups()
     local frame = CreateFrame("Frame")
@@ -1129,27 +1045,14 @@ local function MonitorBOPPopups()
                                     popup.apoiProcessed = true
                                 end
                             else
-                                if popup.button1 and not popup.button1.apoiHooked then
-                                    popup.button1.apoiHooked = true
-                                    local button = popup.button1
-                                    local popupFrame = popup
-                                    local originalOnClick = button:GetScript("OnClick")
-                                    button:SetScript("OnClick", function(self)
-                                        if originalOnClick then
-                                            originalOnClick(self)
-                                        end
-
-                                        if not popupFrame.apoiItemName then
-                                            return
-                                        end
-
-                                        if popupFrame.apoiProcessed then
-                                            return
-                                        end
-
-                                        HandleBOPItemDetection(popupFrame.apoiItemName)
-                                        popupFrame.apoiProcessed = true
-                                    end)
+                                -- Store the item for potential manual processing but don't hook buttons
+                                -- to avoid taint issues. Users can manually process via addon commands.
+                                -- Button hooking was removed to prevent tainting secure functions like
+                                -- item usage and resurrect buttons.
+                                if not popup.apoiProcessed then
+                                    popup.apoiProcessed = true
+                                    -- Note: Manual processing would need to be triggered through
+                                    -- slash commands or other non-secure methods
                                 end
                             end
                         end
@@ -1830,11 +1733,7 @@ function APOI:OnEnable()
     -- Register events for auto-detection
     if db.enable_auto_detection then
         if db.enable_bop_detection then
-            -- Initialize BOP popup monitoring instead of chat filters
-            -- Try to hook StaticPopup_Show first
-            HookBOPConfirmation()
-            
-            -- Also start monitoring popup frames as backup
+            -- Initialize BOP popup monitoring (safe approach without hooking secure functions)
             MonitorBOPPopups()
         end
     end

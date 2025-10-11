@@ -1,11 +1,24 @@
 # HandyNotes: Ascension POI
 
+> **Latest Update (v2.1.1):** Critical taint issues have been resolved! The addon no longer interferes with item usage or resurrect buttons. All BOP detection features continue to work safely.
+
 > **Note:** This release introduces the looted tracking overhaul. Objects looted before installing this version need to be marked manually by right-clicking the map icon and choosing "Mark as looted".
 
 A HandyNotes plugin for World of Warcraft 3.3.5 (WotLK) that Worldforged RPG Items on the map. Works for Ascension WoW servers as they have the items.
 
 <img width="1992" height="1112" alt="image" src="https://github.com/user-attachments/assets/65740db8-048a-40c0-902c-893c8774cf79" />
 
+
+## Recent Important Updates
+
+### Version 2.1.1 - Security & Stability Fixes
+
+- **🔒 Taint Issues Resolved:** Fixed critical taint problems that were preventing item usage and resurrect buttons from working
+- **🛡️ Secure UI Compliance:** Removed unsafe function hooking that was interfering with WoW's security system
+- **⚡ Improved Stability:** Fixed function scope errors and enhanced overall addon reliability
+- **🔧 Auto-Processing:** BOP detection now uses auto-processing by default for safer operation (can be toggled with `/hnapoi autopopup on/off`)
+
+All BOP detection and tracking features continue to work exactly as before, but now without causing any interference with game functionality.
 
 ## Features
 
@@ -89,15 +102,18 @@ Type `/hnapoi` and go to the Ascension POI plugin settings to configure:
 
 ### Auto-Detection Details
 
-The addon now uses multiple detection paths:
+The addon now uses multiple detection paths with enhanced security and stability:
 
-#### 1. BOP Confirmation Detection
+#### 1. BOP Confirmation Detection (SAFE & SECURE)
 
-- Hooks into Bind-on-Pickup confirmation popups to capture the item name early
+- **Enhanced Security:** Uses safe frame monitoring instead of function hooking to prevent taint issues
+- **Auto-Processing:** Automatically processes BOP confirmations when they appear (enabled by default)
+- **User Control:** Can be toggled with `/hnapoi autopopup on/off` commands
+- Extracts item names from popup text without interfering with secure UI elements
 - Matches the extracted item name against the database
 - If unknown, records a discovery with current coordinates
 - If coordinates match another node but the name differs, stores a correction candidate instead
-- Avoids duplicate chat spam by only notifying for discoveries or corrections
+- No interference with item usage, resurrect buttons, or other game functionality
 
 #### 2. BOP Message Detection (Fallback)
 

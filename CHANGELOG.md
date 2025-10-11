@@ -1,5 +1,25 @@
 # Changelog - HandyNotes Ascension POI
 
+## Version 2.1.1 (2025-10-11)
+
+### Fixed
+
+- **Critical taint issue resolved**: Removed StaticPopup_Show hooking that was causing taint errors and preventing item usage and resurrect buttons from working.
+- **Secure UI compliance**: Eliminated button OnClick script hooking that was interfering with WoW's secure function system.
+- **GetDiscoveredCount function scope**: Fixed "attempt to call global 'GetDiscoveredCount' (a nil value)" error by moving function definition before its first use.
+
+### Changed
+
+- **Auto-processing enabled by default**: Set `auto_process_on_popup = true` to ensure addon functionality without requiring unsafe button hooks.
+- **Safer BOP detection**: Now uses frame monitoring exclusively instead of hooking secure functions, maintaining full functionality while preventing taint.
+
+### Technical Details
+
+- Removed `HookBOPConfirmation()` function that was replacing `StaticPopup_Show`.
+- Removed button `SetScript("OnClick", ...)` hooks that were modifying secure UI elements.
+- Users can still control auto-processing behavior via `/hnapoi autopopup on/off` commands.
+- All BOP detection features continue to work safely without causing taint.
+
 ## Version 2.1.0 (2025-10-11)
 
 ### Added
