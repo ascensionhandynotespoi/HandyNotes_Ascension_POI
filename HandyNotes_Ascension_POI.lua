@@ -293,11 +293,6 @@ local function HandleBOPItemDetection(itemName)
         end
 
         MarkNodeAsLooted(mapFile, coord)
-        if poiEntry and poiEntry.name then
-            print("|cff00ff00HandyNotes Ascension POI:|r Auto-detected BOP loot for " .. poiEntry.name .. " in " .. mapFile)
-        else
-            print("|cff00ff00HandyNotes Ascension POI:|r Auto-detected BOP loot in " .. mapFile)
-        end
         return
     end
 
@@ -332,15 +327,14 @@ local function HandleBOPItemDetection(itemName)
             AddCorrectionRecord(itemName, matchedMapKey, matchedCoord, matchedEntry, x, y)
             local correctionsStored = GetCorrectionCount()
             print("|cffff8800HandyNotes Ascension POI:|r Detected a mismatched database entry for '" .. itemName .. "'. A correction report was stored. Total pending corrections: " .. correctionsStored)
-        else
-            print("|cff00ff00HandyNotes Ascension POI:|r Matched existing object '" .. (existingName or "Unknown object") .. "' by location and marked it as looted.")
         end
 
         return
     end
 
     if AddDiscoveredObject(itemName, currentMap, x, y) then
-        print("|cff00ff00HandyNotes Ascension POI:|r Registered '" .. itemName .. "' as a discovered object at your location.")
+        local discoveredCount = GetDiscoveredCount()
+        print("|cff00ff00HandyNotes Ascension POI:|r Registered '" .. itemName .. "' as a discovered object at your location. Total discovered objects: " .. discoveredCount)
     end
 end
 
@@ -414,6 +408,10 @@ AddDiscoveredObject = function(itemName, mapFile, x, y)
     -- Initialize structures if needed
     if not db.discoveredNodes then
         db.discoveredNodes = {}
+    end
+
+    if db.correctionNodes and db.correctionNodes[zoneName] and db.correctionNodes[zoneName][coord] then
+        return false
     end
     
     -- Use zoneName as key instead of mapFile to match Data.lua format
@@ -1528,15 +1526,6 @@ local options = {
                             type = "toggle", name = "Show on Minimap",
                             arg = "show_on_minimap", order = 4,
                         },
-                        item_level_scaling = {
-                            type = "toggle", name = "Scale Item Levels",
-                            arg = "item_level_scaling", order = 5,
-                        },
-                        max_item_level = {
-                            type = "range", name = "Max Item Level",
-                            min = 1, max = 80, step = 1,
-                            arg = "max_item_level", order = 6,
-                        },
                     },
                 },
                 poi_filters = {
@@ -1559,21 +1548,6 @@ local options = {
                         },
                     },
                 },
-                loot_confirmation = {
-                    type = "group",
-                    name = "Loot Confirmation",
-                    inline = true,
-                    order = 30,
-                    args = {
-                        auto_process_on_popup = {
-                            type = "toggle",
-                            name = "Process when popup opens",
-                            desc = "Automatically process detected BOP items as soon as the confirmation popup appears.",
-                            arg = "auto_process_on_popup",
-                            order = 1,
-                        },
-                    },
-                },
             },
         },
         looted_tab = {
@@ -1593,14 +1567,6 @@ local options = {
                     desc = "Master switch for all auto-detection features",
                     arg = "enable_auto_detection",
                     order = 1,
-                },
-                enable_bop_detection = {
-                    type = "toggle",
-                    name = "BOP Message Detection",
-                    desc = "Detect looting through 'bind on pickup' chat messages (RECOMMENDED)",
-                    arg = "enable_bop_detection",
-                    order = 2,
-                    disabled = function() return not db.enable_auto_detection end,
                 },
                 display_header = {
                     type = "header",
@@ -1677,7 +1643,7 @@ local options = {
                 },
                 info_desc = {
                     type = "description",
-                    name = "When you loot BOP objects not in our database, they're automatically recorded as 'discovered objects'. You can export and share these discoveries to help expand the database.",
+                    name = "Log newly discovered BOP objects here and share the export so we can expand the database.",
                     order = 11,
                 },
                 discovered_count = {
@@ -1714,7 +1680,7 @@ local options = {
                 },
                 corrections_info = {
                     type = "description",
-                    name = "Location matches with different names are stored here so you can fix existing database entries.",
+                    name = "We store position matches with mismatched names here; export the list to propose corrections.",
                     order = 21,
                 },
                 corrections_count = {
@@ -1802,6 +1768,9 @@ StaticPopupDialogs["APOI_CLEAR_CORRECTIONS"] = {
 function APOI:OnInitialize()
     self.db = LibStub("AceDB-3.0"):New("HandyNotesAscensionPOIDB", defaults, true)
     db = self.db.profile
+
+    -- Force BOP detection to remain enabled even if older profiles disabled it
+    db.enable_bop_detection = true
     
     -- Migrate old data structure if needed
     if not db.lootedNodes then
@@ -1845,15 +1814,16 @@ function APOI:OnInitialize()
             InterfaceOptionsFrame_OpenToCategory("HandyNotes: Ascension POI")
             InterfaceOptionsFrame_OpenToCategory("HandyNotes: Ascension POI") -- Call twice for proper focus
         end
-        
-    print("|cff00ff00HandyNotes Ascension POI:|r Opciones disponibles con /hnapoi o /ascensionpoi")
     else
     print("|cffff0000HandyNotes Ascension POI:|r Ace3 no encontrado; usa el panel de HandyNotes.")
         -- Fallback: register with HandyNotes as before
         HandyNotes:RegisterPluginDB("AscensionPOI", APOIHandler, options)
     end
-    
-    print("|cff00ff00HandyNotes Ascension POI:|r Usa /hnapoi para abrir la configuración.")
+
+    local lootedCount = GetLootedCount()
+    local discoveredCount = GetDiscoveredCount()
+    local correctionCount = GetCorrectionCount()
+    print(string.format("|cff00ff00HandyNotes Ascension:|r Looted: %d, Discovered: %d, Corrections: %d", lootedCount, discoveredCount, correctionCount))
 end
 
 function APOI:OnEnable() 
@@ -1883,6 +1853,22 @@ end
 
 SLASH_APOITEST1 = "/apoitest"
 SlashCmdList["APOITEST"] = function(msg)
+    local trimmedMsg = msg and msg:match("^%s*(.-)%s*$") or ""
+    local lowerMsg = trimmedMsg:lower()
+
+    if lowerMsg == "autopopup on" then
+        db.auto_process_on_popup = true
+        print("|cff00ff00APOI Debug:|r Auto-processing on popup is now ENABLED.")
+        return
+    elseif lowerMsg == "autopopup off" then
+        db.auto_process_on_popup = false
+        print("|cffff8800APOI Debug:|r Auto-processing on popup is now DISABLED.")
+        return
+    elseif lowerMsg == "autopopup" then
+        print("|cff00ff00APOI Debug:|r Auto-processing on popup is " .. (db.auto_process_on_popup and "ENABLED" or "DISABLED"))
+        return
+    end
+
     if msg == "bop" or msg == "test" then
         -- Test BOP popup simulation
         print("|cffff8800APOI Test:|r Simulating BOP popup for 'Forgotten Shipment'")

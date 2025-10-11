@@ -9,7 +9,7 @@ A HandyNotes plugin for World of Warcraft 3.3.5 (WotLK) that Worldforged RPG Ite
 
 - Shows lootable ME's + Worldforged items on the map
 - **NEW:** Track looted objects per character
-  - **BOP Message Detection (RECOMMENDED):** Automatically detects when you loot objects through "bind on pickup" chat messages
+  - **BOP Message Detection (RECOMMENDED):** Automatically detects when you loot objects
   - **Proximity Detection (LEGACY):** Backup detection method using player position
   - Right-click on any icon to manually mark it as looted
   - Automatically hides looted objects (configurable)
@@ -18,7 +18,16 @@ A HandyNotes plugin for World of Warcraft 3.3.5 (WotLK) that Worldforged RPG Ite
   - View total looted count in settings
   - Reset all looted objects for current character
   - Debug mode for troubleshooting detection issues
-- Options to disable certain categories of items (type /handynotes and go to the plugins settings)
+- **NEW:** Community discovery tracking
+  - Automatically records BOP loot not present in the database (one entry per coordinate)
+  - Export discoveries from the options panel and share them via GitHub issues
+  - Chat message includes the running total of discovered objects
+- **NEW:** Database correction reports
+  - Matches by coordinates even when the database name differs
+  - Stores correction candidates separately so they stay out of the discovery list
+  - Export candidates for review and merge fixes back into database
+- Unified login summary
+- Options to disable certain categories of items
   - Can disable items that have no tooltip
   - Can disable items that are a Mystic Scroll
   - Can disable items that have a tooltip
@@ -43,51 +52,61 @@ A HandyNotes plugin for World of Warcraft 3.3.5 (WotLK) that Worldforged RPG Ite
 - Select "Mark as looted" to hide the object
 - Select "Unmark as looted" to show it again
 
+### Reporting Discoveries or Corrections
+
+1. Open the addon options via `/hnapoi`.
+2. Navigate to **Statistics & Discovery**.
+3. Choose the relevant action (Export Discovered Objects or Export Correction Candidates).
+4. Click **Select All** in the export window and copy the text.
+5. Create a new issue at [GitHub Issues](https://github.com/zavahcodes/HandyNotes_Ascension_POI/issues).
+6. Describe the context (zone, loot source, any anomalies) and paste the exported block.
+7. Submit the issue so the data can be validated and merged into the main database.
+
 ### Configuration
 
-Type `/handynotes` and go to the Ascension POI plugin settings to configure:
+Type `/hnapoi` and go to the Ascension POI plugin settings to configure:
 
 **Auto-Detection Settings:**
-- Enable Auto-Detection (master switch)
-- BOP Message Detection (recommended - ON by default)
-- Proximity Detection (legacy - OFF by default)  
-- Debug Mode (for troubleshooting)
 
+- Enable Auto-Detection
+  
 **Display Settings:**
+
 - Hide looted objects completely
 - Show looted objects with reduced transparency
 - Adjust transparency level for looted objects
 
 **Status & Management:**
+
 - View total count of looted objects
 - View detailed list of all looted objects organized by zone
 - Reset all looted objects for the current character
+- View total discovered objects and correction candidates
+- Export discovered objects in database-friendly format
+- Export and clear correction candidates when inconsistencies appear
 
 ### Auto-Detection Details
 
-The addon now uses **two detection methods**:
+The addon now uses multiple detection paths:
 
-#### 1. BOP Message Detection (RECOMMENDED)
-- Monitors chat messages for "bind on pickup" notifications
-- Patterns detected: "will bind it to you", "bind it to you", "looting"
-- Extracts item name from the message and matches against database
-- **Most accurate method** - only triggers when you actually loot the specific items
-- Works across all zones without position requirements
+#### 1. BOP Confirmation Detection
 
-#### 2. Proximity Detection (LEGACY)
-- Monitors `LOOT_OPENED` and `LOOT_CLOSED` events
-- Tracks your position when looting occurs
-- Automatically marks nearby POI objects (within 50 yards) as looted
-- **Backup method** - may have false positives
+- Hooks into Bind-on-Pickup confirmation popups to capture the item name early
+- Matches the extracted item name against the database
+- If unknown, records a discovery with current coordinates
+- If coordinates match another node but the name differs, stores a correction candidate instead
+- Avoids duplicate chat spam by only notifying for discoveries or corrections
 
-### Testing & Troubleshooting
+#### 2. BOP Message Detection (Fallback)
 
-Use these commands for testing and debugging:
+- Processes "bind on pickup" chat messages for compatibility with legacy events
+- Useful on servers or clients where confirmation popups behave differently
 
-- `/apoitest` - Show available test commands
-- `/apoitest bop` - Test BOP message detection with sample message
-- `/apoitest debug` - Toggle debug mode (shows detection process)
-- `/apoitest status` - Show current detection settings and stats
+#### 3. Proximity Detection (LEGACY)
+
+- Monitors `LOOT_OPENED` / `LOOT_CLOSED`
+- Checks for nearby POIs within range
+- Only recommended if popup/message detection is unavailable
 
 ### Notes
 
@@ -96,3 +115,4 @@ Use these commands for testing and debugging:
 - Data is saved automatically and persists between sessions
 - Each character has their own independent list of looted objects
 - Manual marking is always available as backup
+- Discoveries and corrections are also stored per character and can be exported from the options panel
