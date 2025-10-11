@@ -310,12 +310,20 @@ AddDiscoveredObject = function(itemName, mapFile, x, y)
     
     local coord = HandyNotes:getCoord(x, y)
     
+    -- Get the actual zone name from the game to use as key (matching Data.lua format)
+    local zoneName = GetMapInfo()
+    if not zoneName or zoneName == "" then
+        zoneName = "Zone_" .. tostring(mapFile)
+    end
+    
     -- Initialize structures if needed
     if not db.discoveredNodes then
         db.discoveredNodes = {}
     end
-    if not db.discoveredNodes[mapFile] then
-        db.discoveredNodes[mapFile] = {}
+    
+    -- Use zoneName as key instead of mapFile to match Data.lua format
+    if not db.discoveredNodes[zoneName] then
+        db.discoveredNodes[zoneName] = {}
     end
     
     -- Add the discovered object
@@ -323,13 +331,13 @@ AddDiscoveredObject = function(itemName, mapFile, x, y)
     local playerName = UnitName("player")
     local realmName = GetRealmName()
     
-    db.discoveredNodes[mapFile][coord] = {
+    db.discoveredNodes[zoneName][coord] = {
         name = itemName,
         itemId = 0, -- Unknown item ID
         discoveredBy = playerName .. "-" .. realmName,
         discoveredAt = timestamp,
         x = x,
-        y = y
+        y = y,
     }
     
     return true
@@ -347,49 +355,11 @@ local function ExportDiscoveredObjects()
     export = export .. "-- Copy and paste the zone sections into your Data.lua file\n\n"
     
     local count = 0
-    local zoneNames = {
-        ["Elwynn"] = "Elwynn Forest",
-        ["Westfall"] = "Westfall", 
-        ["Redridge"] = "Redridge Mountains",
-        ["Duskwood"] = "Duskwood",
-        ["Stranglethorn"] = "Stranglethorn Vale",
-        ["Wetlands"] = "Wetlands",
-        ["Loch"] = "Loch Modan",
-        ["Badlands"] = "Badlands",
-        ["Searing"] = "Searing Gorge",
-        ["Burning"] = "Burning Steppes",
-        ["Blasted"] = "Blasted Lands",
-        ["Deadwind"] = "Deadwind Pass",
-        ["Swamp"] = "Swamp of Sorrows",
-        ["Teldrassil"] = "Teldrassil",
-        ["Darkshore"] = "Darkshore",
-        ["Ashenvale"] = "Ashenvale",
-        ["Desolace"] = "Desolace",
-        ["Stonetalon"] = "Stonetalon Mountains",
-        ["Feralas"] = "Feralas",
-        ["Thousand"] = "Thousand Needles",
-        ["Tanaris"] = "Tanaris",
-        ["Azshara"] = "Azshara",
-        ["Felwood"] = "Felwood",
-        ["Ungoro"] = "Un'Goro Crater",
-        ["Silithus"] = "Silithus",
-        ["Winterspring"] = "Winterspring",
-        ["Moonglade"] = "Moonglade",
-        ["Durotar"] = "Durotar",
-        ["Barrens"] = "The Barrens",
-        ["Mulgore"] = "Mulgore",
-        ["Tirisfal"] = "Tirisfal Glades",
-        ["Silverpine"] = "Silverpine Forest",
-        ["Hillsbrad"] = "Hillsbrad Foothills",
-        ["Alterac"] = "Alterac Mountains",
-        ["Arathi"] = "Arathi Highlands",
-        ["Hinterlands"] = "The Hinterlands"
-    }
     
-    for mapFile, nodes in pairs(db.discoveredNodes) do
-        if next(nodes) then -- Only include maps with objects
-            local zoneName = zoneNames[mapFile] or mapFile
-            export = export .. string.format('    ["%s"] = { -- %s\n', mapFile, zoneName)
+    for zoneName, nodes in pairs(db.discoveredNodes) do
+        if next(nodes) then -- Only include zones with objects
+            -- zoneName is already the key (e.g., "Durotar"), matching Data.lua format
+            export = export .. string.format('    ["%s"] = { -- %s\n', zoneName, zoneName)
             
             -- Sort coordinates for consistent output
             local sortedCoords = {}
