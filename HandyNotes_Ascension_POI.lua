@@ -565,6 +565,8 @@ local function EnsureLootedObjectsWindow()
         tile = true, tileSize = 32, edgeSize = 32,
         insets = { left = 11, right = 12, top = 12, bottom = 11 }
     })
+    frame:SetFrameStrata("TOOLTIP")
+    frame:SetToplevel(true)
     frame:SetMovable(true)
     frame:EnableMouse(true)
     frame:RegisterForDrag("LeftButton")
@@ -604,6 +606,16 @@ local function EnsureLootedObjectsWindow()
 
     frame:SetScript("OnHide", function()
         GameTooltip:Hide()
+    end)
+
+    frame:SetScript("OnShow", function(self)
+        self:Raise()
+        if InterfaceOptionsFrame then
+            local targetLevel = InterfaceOptionsFrame:GetFrameLevel() + 10
+            if self:GetFrameLevel() <= targetLevel then
+                self:SetFrameLevel(targetLevel)
+            end
+        end
     end)
 
     frame:SetScript("OnEvent", function(self, event, itemId)
@@ -649,7 +661,17 @@ local function ShowExportWindow(exportText, titleText, instructionText, infoFoot
         frame:RegisterForDrag("LeftButton")
         frame:SetScript("OnDragStart", frame.StartMoving)
         frame:SetScript("OnDragStop", frame.StopMovingOrSizing)
-        frame:SetFrameStrata("DIALOG")
+        frame:SetFrameStrata("TOOLTIP")
+        frame:SetToplevel(true)
+        frame:SetScript("OnShow", function(self)
+            self:Raise()
+            if InterfaceOptionsFrame then
+                local targetLevel = InterfaceOptionsFrame:GetFrameLevel() + 10
+                if self:GetFrameLevel() <= targetLevel then
+                    self:SetFrameLevel(targetLevel)
+                end
+            end
+        end)
         
         -- Title
     local title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
