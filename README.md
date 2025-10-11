@@ -1,5 +1,7 @@
 # HandyNotes: Ascension POI
 
+> **Note:** This release introduces the looted tracking overhaul. Objects looted before installing this version need to be marked manually by right-clicking the map icon and choosing "Mark as looted".
+
 A HandyNotes plugin for World of Warcraft 3.3.5 (WotLK) that Worldforged RPG Items on the map. Works for Ascension WoW servers as they have the items.
 
 <img width="1992" height="1112" alt="image" src="https://github.com/user-attachments/assets/65740db8-048a-40c0-902c-893c8774cf79" />
