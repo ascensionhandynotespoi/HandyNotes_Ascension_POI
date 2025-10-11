@@ -828,36 +828,41 @@ local function HookBOPConfirmation()
             
             if itemName and isLootConfirmation and db.enable_auto_detection and db.enable_bop_detection then
                 if result then
-                    result.apoiDetected = true
-                    result.apoiItemName = itemName
-                    result.apoiProcessed = false
-
-                    if result.button1 and not result.button1.apoiHooked then
-                        local popupFrame = result
-                        local button = result.button1
-                        local originalOnClick = button:GetScript("OnClick")
-                        button:SetScript("OnClick", function(self)
-                            if originalOnClick then
-                                originalOnClick(self)
-                            end
-
-                            if not popupFrame or not popupFrame.apoiItemName then
-                                return
-                            end
-
-                            if db.auto_process_on_popup and popupFrame.apoiProcessed then
-                                return
-                            end
-
-                            HandleBOPItemDetection(popupFrame.apoiItemName)
-                            popupFrame.apoiProcessed = true
-                        end)
-                        button.apoiHooked = true
-                    end
-
                     if db.auto_process_on_popup then
+                        result.apoiDetected = true
+                        result.apoiItemName = itemName
+                        result.apoiProcessed = false
+
+                        if result.button1 and not result.button1.apoiHooked then
+                            local popupFrame = result
+                            local button = result.button1
+                            local originalOnClick = button:GetScript("OnClick")
+                            button:SetScript("OnClick", function(self)
+                                if originalOnClick then
+                                    originalOnClick(self)
+                                end
+
+                                if not popupFrame or not popupFrame.apoiItemName then
+                                    return
+                                end
+
+                                if popupFrame.apoiProcessed then
+                                    return
+                                end
+
+                                HandleBOPItemDetection(popupFrame.apoiItemName)
+                                popupFrame.apoiProcessed = true
+                            end)
+                            button.apoiHooked = true
+                        end
+
                         HandleBOPItemDetection(itemName)
                         result.apoiProcessed = true
+                    else
+                        -- Let the popup monitor manage button handling when auto-processing is off
+                        result.apoiItemName = nil
+                        result.apoiProcessed = nil
+                        result.apoiDetected = nil
                     end
                 end
             elseif result then
@@ -922,35 +927,37 @@ local function MonitorBOPPopups()
 
                             if not popup.apoiDetected then
                                 popup.apoiDetected = true
-                                popup.apoiProcessed = false
+                                popup.apoiProcessed = popup.apoiProcessed or false
                             end
 
-                            if db.auto_process_on_popup and not popup.apoiProcessed then
-                                HandleBOPItemDetection(itemName)
-                                popup.apoiProcessed = true
-                            end
+                            if db.auto_process_on_popup then
+                                if not popup.apoiProcessed then
+                                    HandleBOPItemDetection(itemName)
+                                    popup.apoiProcessed = true
+                                end
+                            else
+                                if popup.button1 and not popup.button1.apoiHooked then
+                                    popup.button1.apoiHooked = true
+                                    local button = popup.button1
+                                    local popupFrame = popup
+                                    local originalOnClick = button:GetScript("OnClick")
+                                    button:SetScript("OnClick", function(self)
+                                        if originalOnClick then
+                                            originalOnClick(self)
+                                        end
 
-                            if popup.button1 and not popup.button1.apoiHooked then
-                                popup.button1.apoiHooked = true
-                                local button = popup.button1
-                                local popupFrame = popup
-                                local originalOnClick = button:GetScript("OnClick")
-                                button:SetScript("OnClick", function(self)
-                                    if originalOnClick then
-                                        originalOnClick(self)
-                                    end
+                                        if not popupFrame.apoiItemName then
+                                            return
+                                        end
 
-                                    if not popupFrame.apoiItemName then
-                                        return
-                                    end
+                                        if popupFrame.apoiProcessed then
+                                            return
+                                        end
 
-                                    if db.auto_process_on_popup and popupFrame.apoiProcessed then
-                                        return
-                                    end
-
-                                    HandleBOPItemDetection(popupFrame.apoiItemName)
-                                    popupFrame.apoiProcessed = true
-                                end)
+                                        HandleBOPItemDetection(popupFrame.apoiItemName)
+                                        popupFrame.apoiProcessed = true
+                                    end)
+                                end
                             end
                         end
                     elseif text:find("bind", 1, true) then
