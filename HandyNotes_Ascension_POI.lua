@@ -35,6 +35,7 @@ local defaults = {
     char = {
         lootedNodes = {},
         discoveredNodes = {}, -- New objects discovered by this character
+        correctionNodes = {}, -- Potential database corrections detected by this character
     }
 }
 
@@ -48,6 +49,10 @@ local WorldMapTooltip = WorldMapTooltip
 -- Constants
 local defaultIconTexture = "Interface\\Icons\\INV_Box_01"
 local scrollIconTexture  = "Interface\\Icons\\INV_Scroll_03"
+local LOCATION_TOLERANCE = 0.003 -- ~0.3% of map area; used to catch nearby nodes
+
+local sqrt = math.sqrt
+local GetCorrectionCount
 
 ---------------------------------------------------------
 -- Helper Functions for Looted Nodes
@@ -169,9 +174,25 @@ local function GetLootedList()
     return list
 end
 
+local function NormalizeItemName(itemName)
+    if not itemName then
+        return nil
+    end
+
+    return itemName
+        :gsub("|c%x%x%x%x%x%x%x%x", "")
+        :gsub("|r", "")
+        :gsub("|h", "")
+        :gsub("%[", "")
+        :gsub("%]", "")
+end
+
 local function FindObjectByName(itemName)
     -- Clean the item name (remove links, colors, brackets, etc.)
-    local cleanName = itemName:gsub("%[", ""):gsub("%]", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|h", "")
+    local cleanName = NormalizeItemName(itemName)
+    if not cleanName then
+        return nil
+    end
     
     -- Search through all zones for matching object names
     for mapFile, nodes in pairs(AscensionPOI_Data) do
@@ -205,6 +226,56 @@ local function FindObjectByName(itemName)
 end
 
 local AddDiscoveredObject
+local AddCorrectionRecord
+
+local function FindExistingNodeNearLocation(primaryMapKey, fallbackMapKey, x, y)
+    if not (x and y) then
+        return nil
+    end
+
+    local bestMapKey
+    local bestCoord
+    local bestEntry
+    local bestDistance
+
+    local function scanMap(mapKey)
+        if not mapKey then
+            return
+        end
+
+        local nodes = AscensionPOI_Data[mapKey]
+        if not nodes then
+            return
+        end
+
+        for coord, entry in pairs(nodes) do
+            local nodeX, nodeY = HandyNotes:getXY(coord)
+            if nodeX and nodeY then
+                local dx = nodeX - x
+                local dy = nodeY - y
+                local distance = sqrt((dx * dx) + (dy * dy))
+                if distance <= LOCATION_TOLERANCE and (not bestDistance or distance < bestDistance) then
+                    bestDistance = distance
+                    bestMapKey = mapKey
+                    bestCoord = coord
+                    bestEntry = entry
+                end
+            end
+        end
+    end
+
+    scanMap(primaryMapKey)
+
+    if not bestCoord then
+        scanMap(fallbackMapKey)
+    end
+
+    if bestCoord then
+        return bestMapKey, bestCoord, bestEntry
+    end
+
+    return nil
+end
 
 local function HandleBOPItemDetection(itemName)
     if not itemName then
@@ -230,8 +301,6 @@ local function HandleBOPItemDetection(itemName)
         return
     end
 
-    print("|cffffcc00HandyNotes Ascension POI:|r BOP confirmation for '" .. itemName .. "' detected, but it's not in our database.")
-
     local currentMap = GetCurrentMapZone and GetCurrentMapZone()
     if not currentMap then
         print("|cffffcc00HandyNotes Ascension POI:|r Could not determine your current map to register the object.")
@@ -241,6 +310,32 @@ local function HandleBOPItemDetection(itemName)
     local x, y = GetPlayerMapPosition("player")
     if not (x and y and x > 0 and y > 0) then
         print("|cffffcc00HandyNotes Ascension POI:|r Could not determine your position to register the object.")
+        return
+    end
+
+    local currentZoneName = GetMapInfo and GetMapInfo()
+    local matchedMapKey, matchedCoord, matchedEntry = FindExistingNodeNearLocation(currentMap, currentZoneName, x, y)
+    if matchedMapKey and matchedCoord and matchedEntry then
+        local existingName = matchedEntry
+        if type(existingName) == "table" then
+            existingName = matchedEntry.name or "Unknown object"
+        end
+
+        if not IsNodeLooted(matchedMapKey, matchedCoord) then
+            MarkNodeAsLooted(matchedMapKey, matchedCoord)
+        end
+
+        local cleanedNewName = NormalizeItemName(itemName)
+        local cleanedExistingName = NormalizeItemName(existingName)
+
+        if cleanedExistingName and cleanedNewName and cleanedExistingName:lower() ~= cleanedNewName:lower() then
+            AddCorrectionRecord(itemName, matchedMapKey, matchedCoord, matchedEntry, x, y)
+            local correctionsStored = GetCorrectionCount()
+            print("|cffff8800HandyNotes Ascension POI:|r Detected a mismatched database entry for '" .. itemName .. "'. A correction report was stored. Total pending corrections: " .. correctionsStored)
+        else
+            print("|cff00ff00HandyNotes Ascension POI:|r Matched existing object '" .. (existingName or "Unknown object") .. "' by location and marked it as looted.")
+        end
+
         return
     end
 
@@ -340,6 +435,50 @@ AddDiscoveredObject = function(itemName, mapFile, x, y)
         y = y,
     }
     
+    return true
+end
+
+-- Function to record potential database corrections for existing nodes
+AddCorrectionRecord = function(detectedName, mapKey, coord, existingEntry, x, y)
+    if not (detectedName and mapKey and coord and existingEntry) then
+        return false
+    end
+
+    local zoneName = GetMapInfo()
+    if not zoneName or zoneName == "" then
+        zoneName = "Zone_" .. tostring(mapKey)
+    end
+
+    if not db.correctionNodes then
+        db.correctionNodes = {}
+    end
+
+    if not db.correctionNodes[zoneName] then
+        db.correctionNodes[zoneName] = {}
+    end
+
+    local timestamp = date("%Y-%m-%d %H:%M:%S")
+    local playerName = UnitName("player")
+    local realmName = GetRealmName()
+
+    local existingName = existingEntry
+    local existingItemId = 0
+    if type(existingEntry) == "table" then
+        existingName = existingEntry.name or existingEntry
+        existingItemId = existingEntry.itemId or 0
+    end
+
+    db.correctionNodes[zoneName][coord] = {
+        existingName = existingName or "Unknown object",
+        detectedName = detectedName,
+        itemId = existingItemId,
+        discoveredBy = playerName .. "-" .. realmName,
+        detectedAt = timestamp,
+        mapKey = mapKey,
+        x = x,
+        y = y,
+    }
+
     return true
 end
 
@@ -472,6 +611,62 @@ local function CreateLootedRow(parent)
     end)
 
     return row
+end
+
+-- Function to export correction candidates as text
+local function ExportCorrectionCandidates()
+    if not db.correctionNodes then
+        return "-- No correction candidates to export\n"
+    end
+
+    local export = "-- HandyNotes Ascension POI - Correction Candidates Export\n"
+    export = export .. "-- Generated on: " .. date("%Y-%m-%d %H:%M:%S") .. "\n"
+    export = export .. "-- These entries highlight database nodes that may be misnamed.\n"
+    export = export .. "-- Please review and adjust the names in Data.lua accordingly.\n"
+    export = export .. "-- Report them via https://github.com/zavahcodes/HandyNotes_Ascension_POI/issues\n\n"
+
+    local count = 0
+
+    for zoneName, nodes in pairs(db.correctionNodes) do
+        if next(nodes) then
+            export = export .. string.format('    ["%s"] = { -- %s\n', zoneName, zoneName)
+
+            local sortedCoords = {}
+            for coord in pairs(nodes) do
+                table.insert(sortedCoords, coord)
+            end
+            table.sort(sortedCoords)
+
+            for _, coord in ipairs(sortedCoords) do
+                local entry = nodes[coord]
+                local escapedExisting = entry.existingName:gsub("'", "\\'")
+                local escapedDetected = entry.detectedName:gsub("'", "\\'")
+                export = export .. string.format('        [%s] = { itemId = %d, existing = "%s", detected = "%s" },\n',
+                    coord, entry.itemId or 0, escapedExisting, escapedDetected)
+                count = count + 1
+            end
+
+            export = export .. "    },\n\n"
+        end
+    end
+
+    export = export .. "-- Total correction candidates: " .. count .. "\n"
+    export = export .. "-- Use the detected names to update mismatched entries in Data.lua\n"
+    return export
+end
+
+GetCorrectionCount = function()
+    if not db.correctionNodes then
+        return 0
+    end
+
+    local count = 0
+    for _, nodes in pairs(db.correctionNodes) do
+        for _ in pairs(nodes) do
+            count = count + 1
+        end
+    end
+    return count
 end
 
 local function UpdateLootedObjectsWindow(frame)
@@ -1512,6 +1707,43 @@ local options = {
                     end,
                     order = 15,
                 },
+                corrections_header = {
+                    type = "header",
+                    name = "Database Corrections",
+                    order = 20,
+                },
+                corrections_info = {
+                    type = "description",
+                    name = "Location matches with different names are stored here so you can fix existing database entries.",
+                    order = 21,
+                },
+                corrections_count = {
+                    type = "description",
+                    name = function()
+                        local count = GetCorrectionCount()
+                        return string.format("|cffff8800Correction candidates:|r %d", count)
+                    end,
+                    order = 22,
+                },
+                export_corrections = {
+                    type = "execute",
+                    name = "Export Correction Candidates",
+                    desc = "Export potential database corrections for review",
+                    func = function()
+                        local exportText = ExportCorrectionCandidates()
+                        ShowExportWindow(exportText, "HandyNotes Ascension POI - Export Corrections", nil, "Share this list so the database can be updated.")
+                    end,
+                    order = 23,
+                },
+                clear_corrections = {
+                    type = "execute",
+                    name = "Clear correction candidates",
+                    desc = "Remove all stored correction candidates",
+                    func = function()
+                        StaticPopup_Show("APOI_CLEAR_CORRECTIONS")
+                    end,
+                    order = 24,
+                },
             },
         },
     },
@@ -1549,6 +1781,22 @@ StaticPopupDialogs["APOI_CLEAR_DISCOVERED"] = {
     preferredIndex = 3,
 }
 
+StaticPopupDialogs["APOI_CLEAR_CORRECTIONS"] = {
+    text = "Are you sure you want to clear all correction candidates?",
+    button1 = "Yes",
+    button2 = "No",
+    OnAccept = function()
+        if db.correctionNodes then
+            db.correctionNodes = {}
+            print("|cff00ff00HandyNotes Ascension POI:|r Correction candidates cleared.")
+        end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    preferredIndex = 3,
+}
+
 ---------------------------------------------------------
 -- Addon initialization
 function APOI:OnInitialize()
@@ -1567,6 +1815,16 @@ function APOI:OnInitialize()
     
     -- Use character-specific looted nodes
     db.lootedNodes = self.db.char.lootedNodes
+
+    if not self.db.char.discoveredNodes then
+        self.db.char.discoveredNodes = {}
+    end
+    if not self.db.char.correctionNodes then
+        self.db.char.correctionNodes = {}
+    end
+
+    db.discoveredNodes = self.db.char.discoveredNodes
+    db.correctionNodes = self.db.char.correctionNodes
     
     -- Register plugin with HandyNotes for map functionality
     HandyNotes:RegisterPluginDB("AscensionPOI", APOIHandler, nil)
