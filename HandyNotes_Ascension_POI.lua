@@ -352,6 +352,9 @@ local function ExportDiscoveredObjects()
     local export = "-- HandyNotes Ascension POI - Discovered Objects Export\n"
     export = export .. "-- Generated on: " .. date("%Y-%m-%d %H:%M:%S") .. "\n"
     export = export .. "-- Format compatible with Data.lua for easy importing\n"
+    export = export .. "-- Please open and create a new issue in:\n"
+    export = export .. "-- https://github.com/zavahcodes/HandyNotes_Ascension_POI/issues\n"
+    export = export .. "-- Include the text below in the issue description so it can be merged into the addon database\n"
     export = export .. "-- Copy and paste the zone sections into your Data.lua file\n\n"
     
     local count = 0
@@ -766,7 +769,7 @@ local function ShowExportWindow(exportText, titleText, instructionText, infoFoot
         
         APOIExportFrame = frame
     end
-    
+
     -- Update dynamic texts
     local frame = APOIExportFrame
     frame.titleText:SetText(titleText or defaultTitle)
