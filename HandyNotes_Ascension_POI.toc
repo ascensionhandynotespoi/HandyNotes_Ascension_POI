@@ -2,10 +2,13 @@
 ## Title: HandyNotes: Ascension POI
 ## Notes: Shows points of interest on the map for Ascension WoW
 ## Author: YourName
-## Version: 1.0.0
+## X-Collaborators: zavahcodes
+## Version: 2.1.0
 ## RequiredDeps: HandyNotes
+## OptionalDeps: Ace3
 ## DefaultState: enabled
 ## SavedVariables: HandyNotesAscensionPOIDB
+## X-Embeds: Ace3
 
 HandyNotes_Ascension_POI.lua
 Data.lua
